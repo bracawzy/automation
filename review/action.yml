@@ -1,0 +1,34 @@
+name: Review
+description: Reviews a pull request with one Claude API call. Claude gets the task, CLAUDE.md and the diff as plain text, with no tools.
+inputs:
+  anthropic-api-key:
+    description: Claude API key (repository secret ANTHROPIC_API_KEY).
+    required: true
+  model:
+    description: Claude model for the review.
+    default: claude-sonnet-5-5
+  mode:
+    description: "advise = comment only. enforce = the check fails when the review fails."
+    default: advise
+  rules:
+    description: Path to the project rules in the checked-out BASE branch.
+    default: CLAUDE.md
+  github-token:
+    description: Token to read the pull request and write the comment.
+    default: ${{ github.token }}
+outputs:
+  verdict:
+    description: pass or fail
+    value: ${{ steps.review.outputs.verdict }}
+runs:
+  using: composite
+  steps:
+    - id: review
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        REVIEW_MODEL: ${{ inputs.model }}
+        REVIEW_MODE: ${{ inputs.mode }}
+        RULES_PATH: ${{ inputs.rules }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/review.mjs"

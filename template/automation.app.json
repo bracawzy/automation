@@ -1,0 +1,7 @@
+{
+  "note": "Level app: auto-merge only when real tests exist and pass. Add the login, network, download, secrets and Docker files of the app to protected.",
+  "level": "app",
+  "protected": [".github/", "package.json", "package-lock.json", "requirements*.txt", "tests/", "CLAUDE.md", "README.md", "SECURITY.md", "Dockerfile", "docker-compose*.yml", "compose*.yml", ".env*", "**/auth/**", "**/login*"],
+  "allowedHosts": [],
+  "maxChangedFiles": 15
+}

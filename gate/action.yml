@@ -1,0 +1,30 @@
+name: Gate
+description: Decides if a pull request may merge on its own or must wait for the owner. Reads the policy from the base branch and never runs the pull request's code.
+inputs:
+  policy:
+    description: Path to the policy file in the checked-out BASE branch.
+    default: .github/automation.json
+  mode:
+    description: "report = label and comment only. enable = also turn auto-merge on or off."
+    default: report
+  github-token:
+    description: Token to read the pull request and write the label and comment.
+    default: ${{ github.token }}
+  merge-token:
+    description: "Only for mode enable: a token that is NOT the GITHUB_TOKEN, so the merge starts the deploy workflow."
+    default: ""
+outputs:
+  decision:
+    description: auto or owner
+    value: ${{ steps.gate.outputs.decision }}
+runs:
+  using: composite
+  steps:
+    - id: gate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        MERGE_TOKEN: ${{ inputs.merge-token }}
+        GATE_MODE: ${{ inputs.mode }}
+        POLICY_PATH: ${{ inputs.policy }}
+      run: node "$GITHUB_ACTION_PATH/gate.mjs"

@@ -1,0 +1,9 @@
+{
+  "name": "automation",
+  "private": true,
+  "description": "Shared gate and reviewer for bracawzy's GitHub projects",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

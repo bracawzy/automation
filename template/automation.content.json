@@ -1,0 +1,7 @@
+{
+  "note": "Level content: a static site. Safe text and style changes merge on their own.",
+  "level": "content",
+  "protected": [".github/", "package.json", "package-lock.json", "tests/", "CLAUDE.md", "README.md", "SECURITY.md", "CNAME", "js/", "**/*.woff2"],
+  "allowedHosts": ["example.com"],
+  "maxChangedFiles": 20
+}

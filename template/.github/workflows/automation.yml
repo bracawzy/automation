@@ -1,0 +1,59 @@
+# Gate and reviewer for every pull request.
+#
+# Safety notes:
+# - pull_request_target runs THIS file as it is on main, not the PR's copy,
+#   so a pull request cannot change its own checks.
+# - Only the base branch (main) is checked out. The PR's code is never run
+#   here; the gate and the reviewer read its changes as text from the API.
+#   The tests run the PR's code in deploy.yml, with no secrets.
+# - Only pull requests from branches in this repository run. Pull requests
+#   from forks get nothing.
+# - The shared actions are pinned to one commit of bracawzy/automation.
+#   Updating them is a change to this file, so it waits for the owner.
+
+name: Automation
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: automation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: bracawzy/automation/gate@AUTOMATION_SHA
+        with:
+          mode: report
+
+  review:
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: bracawzy/automation/review@AUTOMATION_SHA
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          model: claude-sonnet-5-5
+          mode: advise
