@@ -32,11 +32,14 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+    outputs:
+      decision: ${{ steps.gate.outputs.decision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: bracawzy/automation/gate@AUTOMATION_SHA
+      - id: gate
+        uses: bracawzy/automation/gate@AUTOMATION_SHA
         with:
           mode: report
 
@@ -48,12 +51,46 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+    outputs:
+      verdict: ${{ steps.review.outputs.verdict }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: bracawzy/automation/review@AUTOMATION_SHA
+      - id: review
+        uses: bracawzy/automation/review@AUTOMATION_SHA
         with:
           anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
           model: claude-sonnet-5-5
           mode: advise
+
+  # Step 2: auto-merge. Runs only when the repository variable
+  # MERGE_APP_CLIENT_ID is set (owner setup: see the automation README).
+  # It turns auto-merge on only for gate auto-merge-ok + review pass, and posts
+  # the "automation" status that the ruleset requires from the App.
+  decide:
+    needs: [gate, review]
+    if: >-
+      always() && vars.MERGE_APP_CLIENT_ID != '' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.MERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: write
+      - uses: bracawzy/automation/decide@AUTOMATION_SHA
+        with:
+          app-token: ${{ steps.app.outputs.token }}
+          auto-merge: ${{ vars.AUTO_MERGE == 'on' && 'on' || 'off' }}
+          gate-result: ${{ needs.gate.result }}
+          gate-decision: ${{ needs.gate.outputs.decision }}
+          review-result: ${{ needs.review.result }}
+          review-verdict: ${{ needs.review.outputs.verdict }}

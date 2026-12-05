@@ -1,0 +1,33 @@
+name: Decide
+description: Runs after the gate and the reviewer. Turns auto-merge on only when the gate says auto-merge-ok AND the review passed, for the newest commit of the pull request. Then posts the "automation" commit status, which the ruleset requires, so nothing can merge before this step has run for that commit.
+inputs:
+  gate-result:
+    description: The result of the gate job (success, failure, cancelled or skipped).
+    required: true
+  gate-decision:
+    description: The gate's decision output (auto or owner).
+    default: ""
+  review-result:
+    description: The result of the review job.
+    required: true
+  review-verdict:
+    description: The reviewer's verdict output (pass or fail).
+    default: ""
+  auto-merge:
+    description: "on = turn auto-merge on when allowed. off = never turn it on (the status is still posted)."
+    default: "off"
+  app-token:
+    description: A GitHub App installation token with contents, pull-requests and statuses write. NOT the GITHUB_TOKEN, so the merge starts the deploy workflow, and so the status comes from the App.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        APP_TOKEN: ${{ inputs.app-token }}
+        GATE_RESULT: ${{ inputs.gate-result }}
+        GATE_DECISION: ${{ inputs.gate-decision }}
+        REVIEW_RESULT: ${{ inputs.review-result }}
+        REVIEW_VERDICT: ${{ inputs.review-verdict }}
+        AUTO_MERGE: ${{ inputs.auto-merge }}
+      run: node "$GITHUB_ACTION_PATH/decide.mjs"
