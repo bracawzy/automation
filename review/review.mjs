@@ -40,21 +40,54 @@ export function buildPrompt({ title, body, rules, files, maxChars = MAX_DIFF_CHA
   return { user, truncated };
 }
 
+export const MAX_SUMMARY_CHARS = 400;
+export const MAX_DETAIL_CHARS = 300;
+export const MAX_CLAIM_CHARS = 300;
+export const MAX_FINDINGS = 20;
+export const MAX_CLAIMS = 20;
+const SEVERITIES = ["blocker", "warning", "note"];
+
 export function parseVerdict(text, truncated) {
   const m = String(text).match(/\{[\s\S]*\}/);
   if (!m) throw new Error("The reviewer did not return JSON");
   const v = JSON.parse(m[0]);
   if (!["pass", "fail"].includes(v.verdict)) throw new Error("The reviewer returned no pass or fail verdict");
-  const findings = Array.isArray(v.findings) ? v.findings.filter((f) => f && typeof f.detail === "string") : [];
-  const claims = Array.isArray(v.claims_to_check) ? v.claims_to_check.filter((c) => typeof c === "string") : [];
+  // Only the three known severities; any other value becomes "note".
+  const all = Array.isArray(v.findings)
+    ? v.findings.filter((f) => f && typeof f.detail === "string").map((f) => ({
+        severity: SEVERITIES.includes(f.severity) ? f.severity : "note",
+        file: typeof f.file === "string" ? f.file : "",
+        detail: f.detail.slice(0, MAX_DETAIL_CHARS),
+      }))
+    : [];
+  const claims = Array.isArray(v.claims_to_check)
+    ? v.claims_to_check.filter((c) => typeof c === "string").slice(0, MAX_CLAIMS).map((c) => c.slice(0, MAX_CLAIM_CHARS))
+    : [];
   let verdict = v.verdict;
-  if (truncated) { verdict = "fail"; findings.unshift({ severity: "blocker", file: "", detail: "The change is too large to review in one pass. Split it into smaller pull requests." }); }
-  if (findings.some((f) => f.severity === "blocker")) verdict = "fail";
-  return { verdict, summary: String(v.summary || ""), findings, claims };
+  // Check for blockers before the cap, so a blocker past the limit still fails.
+  if (all.some((f) => f.severity === "blocker")) verdict = "fail";
+  let findings = all.slice(0, MAX_FINDINGS);
+  if (truncated) {
+    verdict = "fail";
+    findings = [{ severity: "blocker", file: "", detail: "The change is too large to review in one pass. Split it into smaller pull requests." }, ...findings].slice(0, MAX_FINDINGS);
+  }
+  return { verdict, summary: String(v.summary || "").slice(0, MAX_SUMMARY_CHARS), findings, claims };
+}
+
+// Remove Markdown images and turn Markdown links into their plain text, so the
+// comment can never load an image or show a link that came from the change.
+// Repeats until nothing changes, so nested or rebuilt patterns are caught too.
+export function stripLinks(s) {
+  let out = String(s), prev;
+  do {
+    prev = out;
+    out = out.replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1");
+  } while (out !== prev);
+  return out;
 }
 
 export function renderReview(r, mode, model) {
-  const clean = (s) => String(s).replace(/<!--|-->/g, "").replace(/@/g, "@​"); // no hidden markers, no @mentions
+  const clean = (s) => stripLinks(s).replace(/<!--|-->/g, "").replace(/@/g, "@​"); // no images, no links, no hidden markers, no @mentions
   const icon = { blocker: "Blocker", warning: "Warning", note: "Note" };
   const head = r.verdict === "pass" ? "**Review: pass.**" : "**Review: fail.**";
   const advise = mode === "advise" ? " (Advice only: this check does not block merging yet.)" : "";
