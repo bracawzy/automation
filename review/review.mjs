@@ -10,6 +10,9 @@ import { listFiles } from "../gate/gate.mjs";
 
 export const MARKER = "<!-- automation:review -->";
 export const MAX_DIFF_CHARS = 120000;
+// Room for the JSON answer on a large PR. 2000 was too small: the answer was cut
+// off before the JSON closed (daily-edition PR #2, Dec 6, 2026).
+export const MAX_OUTPUT_TOKENS = 4000;
 
 export const SYSTEM = `You review pull requests for a small personal project. You are strict, brief and concrete.
 
@@ -96,15 +99,22 @@ export function renderReview(r, mode, model) {
   return `${MARKER}\n${head}${advise} ${clean(r.summary)}\n\n${f ? "Findings:\n" + f + "\n\n" : ""}${c ? "Claims only you can check:\n" + c + "\n\n" : ""}<sub>Reviewed by ${clean(model)}. The reviewer sees the task, CLAUDE.md and the diff as text, with no tools.</sub>`;
 }
 
+// Text of an API answer. Says clearly when the answer hit the output limit,
+// instead of the vague "did not return JSON".
+export function answerText(data) {
+  if (data?.stop_reason === "max_tokens") throw new Error("The reviewer's answer was cut off at the output limit");
+  return (data?.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+}
+
 async function callClaude(apiKey, model, user) {
   const res = await fetch("https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model, max_tokens: 2000, system: SYSTEM, messages: [{ role: "user", content: user }] }),
+    body: JSON.stringify({ model, max_tokens: MAX_OUTPUT_TOKENS, system: SYSTEM, messages: [{ role: "user", content: user }] }),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(`Claude API ${res.status}: ${data?.error?.message || "no detail"}`);
-  return (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join("");
+  return answerText(data);
 }
 
 async function upsertComment(token, repo, number, body) {
